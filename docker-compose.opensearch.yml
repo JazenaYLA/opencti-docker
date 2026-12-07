@@ -18,7 +18,7 @@ services:
       retries: 3
     restart: always
   redis:
-    image: redis:8.8.0
+    image: redis:8.10.1
     restart: always
     volumes:
       - redisdata:/data
@@ -28,7 +28,7 @@ services:
       timeout: 5s
       retries: 3
   opensearch:
-    image: opensearchproject/opensearch:3.6.0
+    image: opensearchproject/opensearch:3.8.0
     volumes:
       - esdata:/usr/share/opensearch/data
     environment:
@@ -54,7 +54,7 @@ services:
       timeout: 10s
       retries: 50
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:latest
     volumes:
       - s3data:/data
     ports:
@@ -191,7 +191,9 @@ services:
     image: opencti/connector-export-file-stix:latest
     environment:
       - OPENCTI_URL=http://opencti:8080
-      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      # Token of a service account in a group with the "Bypass all capabilities" capability, such as Administrators:
+      # an export connector impersonates the user requesting the export. Falls back to the admin token when not set.
+      - OPENCTI_TOKEN=${CONNECTOR_EXPORT_FILE_STIX_TOKEN:-${OPENCTI_ADMIN_TOKEN}}
       - CONNECTOR_ID=${CONNECTOR_EXPORT_FILE_STIX_ID} # Valid UUIDv4
       - CONNECTOR_TYPE=INTERNAL_EXPORT_FILE
       - CONNECTOR_NAME=ExportFileStix2
@@ -204,7 +206,9 @@ services:
     image: opencti/connector-export-file-csv:latest
     environment:
       - OPENCTI_URL=http://opencti:8080
-      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      # Token of a service account in a group with the "Bypass all capabilities" capability, such as Administrators:
+      # an export connector impersonates the user requesting the export. Falls back to the admin token when not set.
+      - OPENCTI_TOKEN=${CONNECTOR_EXPORT_FILE_CSV_TOKEN:-${OPENCTI_ADMIN_TOKEN}}
       - CONNECTOR_ID=${CONNECTOR_EXPORT_FILE_CSV_ID} # Valid UUIDv4
       - CONNECTOR_TYPE=INTERNAL_EXPORT_FILE
       - CONNECTOR_NAME=ExportFileCsv
@@ -217,7 +221,9 @@ services:
     image: opencti/connector-export-file-txt:latest
     environment:
       - OPENCTI_URL=http://opencti:8080
-      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      # Token of a service account in a group with the "Bypass all capabilities" capability, such as Administrators:
+      # an export connector impersonates the user requesting the export. Falls back to the admin token when not set.
+      - OPENCTI_TOKEN=${CONNECTOR_EXPORT_FILE_TXT_TOKEN:-${OPENCTI_ADMIN_TOKEN}}
       - CONNECTOR_ID=${CONNECTOR_EXPORT_FILE_TXT_ID} # Valid UUIDv4
       - CONNECTOR_TYPE=INTERNAL_EXPORT_FILE
       - CONNECTOR_NAME=ExportFileTxt
@@ -231,6 +237,8 @@ services:
     environment:
       - OPENCTI_URL=http://opencti:8080
       - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true # Runs with its own service account, created with the token above
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=100
       - CONNECTOR_ID=${CONNECTOR_IMPORT_FILE_STIX_ID} # Valid UUIDv4
       - CONNECTOR_TYPE=INTERNAL_IMPORT_FILE
       - CONNECTOR_NAME=ImportFileStix
@@ -246,6 +254,8 @@ services:
     environment:
       - OPENCTI_URL=http://opencti:8080
       - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true # Runs with its own service account, created with the token above
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=100
       - CONNECTOR_ID=${CONNECTOR_IMPORT_DOCUMENT_ID} # Valid UUIDv4
       - CONNECTOR_TYPE=INTERNAL_IMPORT_FILE
       - CONNECTOR_NAME=ImportDocument
@@ -263,6 +273,8 @@ services:
     environment:
       - OPENCTI_URL=http://opencti:8080
       - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true # Runs with its own service account, created with the token above
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=100
       - CONNECTOR_ID=${CONNECTOR_IMPORT_FILE_YARA_ID} # Valid UUIDv4
       - CONNECTOR_NAME=ImportFileYARA
       - CONNECTOR_VALIDATE_BEFORE_IMPORT=true # Validate any bundle before import
@@ -278,6 +290,8 @@ services:
     environment:
       - OPENCTI_URL=http://opencti:8080
       - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true # Runs with its own service account, created with the token above
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=100
       - CONNECTOR_ID=${CONNECTOR_ANALYSIS_ID} # Valid UUIDv4
       - CONNECTOR_TYPE=INTERNAL_ANALYSIS
       - CONNECTOR_NAME=ImportDocumentAnalysis
@@ -294,6 +308,8 @@ services:
     environment:
       - OPENCTI_URL=http://opencti:8080
       - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true # Runs with its own service account, created with the token above
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=100
       - CONNECTOR_ID=${CONNECTOR_IMPORT_EXTERNAL_REFERENCE_ID}
       - CONNECTOR_NAME=ImportExternalReference
     restart: always
@@ -374,6 +390,10 @@ services:
       - ENTERPRISE_LICENSE=${XTM_ONE_ENTERPRISE_LICENSE:-}
       # Internal API endpoint for the OpenCTI integration (Docker hostname)
       - OPENCTI_API_URL=http://opencti:8080
+      # The URL OpenCTI reaches XTM One on (XTM__XTM_ONE_URL): accepted as the
+      # audience of the tokens OpenCTI sends, for OpenCTI versions that address
+      # them to that URL instead of the BASE_URL above
+      - XTM_AUTH_ACCEPTED_AUDIENCES=http://xtm-one:4000
     ports:
       - "${XTM_ONE_PORT}:4000"
     depends_on:
@@ -396,6 +416,10 @@ services:
     environment:
       - PLATFORM_MODE=xtm_one
       - PLATFORM_REGISTRATION_TOKEN=${PLATFORM_REGISTRATION_TOKEN}
+      # Same public URL as the xtm-one service: the worker signs the tokens of
+      # background work (assignments, delegated tasks) sent to OpenCTI
+      - BASE_URL=${XTM_ONE_EXTERNAL_SCHEME}://${XTM_ONE_HOST}:${XTM_ONE_PORT}
+      - FRONTEND_URL=${XTM_ONE_EXTERNAL_SCHEME}://${XTM_ONE_HOST}:${XTM_ONE_PORT}
       - ADMIN_EMAIL=${XTM_ONE_ADMIN_EMAIL}
       - ADMIN_PASSWORD=${XTM_ONE_ADMIN_PASSWORD}
       - SECRET_KEY=${XTM_ONE_SECRET_KEY}
